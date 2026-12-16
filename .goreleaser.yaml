@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://goreleaser.com/static/schema.json
 #
 # What a release holds. `make dist` built three of these binaries by hand; this builds them the same way
-# (no CGO, -trimpath, -s -w, the version from the tag), adds darwin/amd64, archives and checksums.
+# (no CGO, -trimpath, -s -w, the version from the tag), adds darwin/amd64 and windows, archives and checksums.
 # Run by .github/workflows/release.yml on a version tag. Try it locally with `make snapshot`.
 #
 # Homebrew is not published from here. GoReleaser's `brews` is deprecated (v2.10) and its replacement,
@@ -21,19 +21,24 @@ builds:
       - -trimpath
     ldflags:
       - -s -w -X main.version={{ .Version }}
-    goos: [linux, darwin]
+    goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
 
 archives:
-  # llm-hops-0.3.0-linux-amd64.tar.gz: the binary, the licence, the README and the example configuration.
+  # llm-hops-0.3.0-linux-amd64.tar.gz (a .zip on Windows): the binary, the licence, the README and the example
+  # configuration.
   - id: archive
     formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Os }}-{{ .Arch }}"
     files:
       - LICENSE
       - README.md
       - hops.example.toml
-  # llm-hops-linux-amd64: the bare binary, under the name every release so far has used (docs/deploy.md).
+  # llm-hops-linux-amd64: the bare binary, under the name every release so far has used (docs/deploy.md);
+  # llm-hops-windows-amd64.exe on Windows.
   - id: binary
     formats: [binary]
     name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"

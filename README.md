@@ -34,7 +34,7 @@ llm-hops serve -demo 300 -live
 ```
 
 With Homebrew (the formula is in [the tap](https://github.com/YauhenBichel/homebrew-tap); release binaries for
-macOS arm64 and Linux amd64 and arm64 are on the [releases page](https://github.com/YauhenBichel/llm-hops/releases)):
+Linux, macOS and Windows, amd64 and arm64, are on the [releases page](https://github.com/YauhenBichel/llm-hops/releases)):
 
 ```bash
 brew install yauhenbichel/tap/llm-hops

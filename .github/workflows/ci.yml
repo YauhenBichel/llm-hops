@@ -21,6 +21,22 @@ jobs:
       - run: gofmt -l . && test -z "$(gofmt -l .)"
       - run: go test -race -count=1 ./...
       - run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/llm-hops ./cmd/llm-hops
+      - name: Every release platform builds
+        run: |
+          for target in linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go vet ./... || exit 1
+            CGO_ENABLED=0 GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath -o /dev/null ./cmd/llm-hops || exit 1
+          done
+
+  goreleaser:
+    # The release configuration stays valid between releases: `goreleaser check` on every pull request.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: check
 
   python-sdk:
     runs-on: ubuntu-latest
