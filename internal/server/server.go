@@ -101,30 +101,58 @@ func (s *Server) CloseStreams() {
 	s.closeOnce.Do(func() { close(s.closing) })
 }
 
+// route is one method and path the server answers.
+type route struct {
+	method, path string
+	handler      http.HandlerFunc
+}
+
+// routes is every route. The API lives under /api/v1/ and stays there: a change that would break a
+// client goes to /api/v2/ next to it (CHANGELOG.md). /api/openapi.json is the address the document had
+// before it moved under /api/v1/, kept so links and generated clients keep working.
+func (s *Server) routes() []route {
+	return []route{
+		{"POST", "/api/v1/spans", s.postSpans},
+		{"GET", "/api/v1/traces", s.getTraces},
+		{"GET", "/api/v1/traces/{id}", s.getTrace},
+		{"GET", "/api/v1/stats", s.getStats},
+		{"GET", "/api/v1/flow", s.getFlow},
+		{"GET", "/api/v1/facets", s.getFacets},
+		{"GET", "/api/v1/loads", s.getLoads},
+		{"GET", "/api/v1/stream", s.stream},
+		{"GET", "/api/v1/health", s.health},
+		{"POST", "/api/v1/session", s.setCookie},
+		{"GET", "/api/v1/openapi.json", s.openapi},
+		{"GET", "/api/openapi.json", s.openapi}, // alias of /api/v1/openapi.json
+		{"GET", "/metrics", s.metrics},
+		{"POST", "/v1/traces", s.postOTLP}, // OTLP's own path, fixed by the protocol
+		{"GET", "/ui/{name}", s.uiFile},
+		{"GET", "/{$}", s.index},
+	}
+}
+
 // New wires the routes.
 func New(st *store.Store, bus *Broadcast) *Server {
 	s := &Server{Store: st, Bus: bus, Title: "llm-hops", started: time.Now(), mux: http.NewServeMux(), closing: make(chan struct{})}
-	s.mux.HandleFunc("POST /api/v1/spans", s.postSpans)
-	s.mux.HandleFunc("GET /api/v1/traces", s.getTraces)
-	s.mux.HandleFunc("GET /api/v1/traces/{id}", s.getTrace)
-	s.mux.HandleFunc("GET /api/v1/stats", s.getStats)
-	s.mux.HandleFunc("GET /api/v1/flow", s.getFlow)
-	s.mux.HandleFunc("GET /api/v1/facets", s.getFacets)
-	s.mux.HandleFunc("GET /api/v1/loads", s.getLoads)
-	s.mux.HandleFunc("GET /api/v1/stream", s.stream)
-	s.mux.HandleFunc("GET /api/v1/health", s.health)
-	s.mux.HandleFunc("POST /api/v1/session", s.setCookie)
-	s.mux.HandleFunc("GET /metrics", s.metrics)
-	s.mux.HandleFunc("POST /v1/traces", s.postOTLP)
-	s.mux.HandleFunc("GET /api/openapi.json", s.openapi)
-	s.mux.HandleFunc("GET /ui/{name}", s.uiFile)
-	s.mux.HandleFunc("GET /{$}", s.index)
+	for _, rt := range s.routes() {
+		s.mux.HandleFunc(rt.method+" "+rt.path, rt.handler)
+	}
 	return s
+}
+
+// public says whether a path answers without the token: the health check, the cookie exchange and
+// the API description.
+func public(path string) bool {
+	switch path {
+	case "/api/v1/health", "/api/v1/session", "/api/v1/openapi.json", "/api/openapi.json":
+		return true
+	}
+	return false
 }
 
 // ServeHTTP makes Server an http.Handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !s.authorized(r) && r.URL.Path != "/api/v1/session" && r.URL.Path != "/api/openapi.json" {
+	if !s.authorized(r) && !public(r.URL.Path) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/v1/") || r.URL.Path == "/metrics" {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			http.Error(w, "a token is required (Authorization: Bearer ..., or open the page once as /#token=...)", http.StatusUnauthorized)

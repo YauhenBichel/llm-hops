@@ -5,8 +5,9 @@ package server
 
 import "net/http"
 
-// openAPI describes the API for anyone generating a client: served at /api/openapi.json. Written by hand
-// and kept short; the README's table says the same in prose.
+// openAPI describes the API for anyone generating a client: served at /api/v1/openapi.json and, as
+// before, at /api/openapi.json. Written by hand and kept short; the README's table says the same in prose.
+// TestEveryRouteIsDocumented keeps it in step with the routes.
 const openAPI = `{
   "openapi": "3.1.0",
   "info": {"title": "llm-hops", "version": "1", "description": "Every hop of a request through a local LLM system. Times are milliseconds since the Unix epoch.",
@@ -52,7 +53,11 @@ const openAPI = `{
     "/api/v1/flow": {"get": {"summary": "Services and the aggregated hops between them", "responses": {"200": {"description": "services and edges"}}}},
     "/api/v1/facets": {"get": {"summary": "Distinct values of model, client, wire, role, service in a window", "responses": {"200": {"description": "facets"}}}},
     "/api/v1/stream": {"get": {"summary": "Server-sent events: one per trace touched", "responses": {"200": {"description": "text/event-stream"}}}},
+    "/api/v1/loads": {"get": {"summary": "Model loads in a window, oldest first, plus the last one before it (what was loaded when the window opened): the model timeline", "parameters": [
+        {"name": "since", "in": "query", "schema": {"type": "integer"}}, {"name": "until", "in": "query", "schema": {"type": "integer"}}],
+      "responses": {"200": {"description": "since_ms, until_ms and loads"}}}},
     "/api/v1/health": {"get": {"summary": "Liveness (never needs the token)", "security": [], "responses": {"200": {"description": "ok"}}}},
+    "/api/v1/openapi.json": {"get": {"summary": "This document (never needs the token); /api/openapi.json is an alias", "security": [], "responses": {"200": {"description": "OpenAPI 3.1"}}}},
     "/metrics": {"get": {"summary": "Prometheus text: the last five minutes", "responses": {"200": {"description": "text/plain"}}}}
   }
 }`
