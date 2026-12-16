@@ -112,8 +112,31 @@ be `0.0.0.0:11602`, and `db` a path under `/data`).
 
 Commands other than `serve` work the same way, for example
 `docker exec llm-hops /llm-hops version`. A backup is `docker cp llm-hops:/data/hops.db .` with the
-container stopped, or `llm-hops export` against the running server. The image has no shell or `curl`, so a
-health check belongs to whatever watches the container from outside: `GET /api/v1/health` needs no token.
+container stopped, or `llm-hops export` against the running server.
+
+**Health.** The image has no shell or `curl`, so its `HEALTHCHECK` runs the binary itself:
+`llm-hops health` exits 0 when `GET /api/v1/health` answers ok (that route never needs the token).
+`docker ps` shows the container as `healthy` within about ten seconds. The check asks
+`127.0.0.1:11602`; a container started with another `-listen` port needs
+`--health-cmd '["/llm-hops","health","-to","http://127.0.0.1:PORT"]'`. Outside Docker the same command works
+against any server: `llm-hops health -to http://host:11602`.
+
+**Compose.** [compose.yaml](compose.yaml) runs it with the data on a named volume, the port on the host's
+loopback, the token from an optional `llm-hops.env`, and yllm-gateway's log directory mounted read-only and
+followed with `-tail`. Other services wait for it with `depends_on: {llm-hops: {condition: service_healthy}}`
+and reach it by name at `http://llm-hops:11602`.
+
+**OpenTelemetry from other containers.** Point the exporter at the container's name, on the same Compose or
+Docker network: `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://llm-hops:11602/v1/traces` with
+`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/json` (see [integrations.md](integrations.md#sending-spans)).
+
+**MCP.** An assistant on the host reaches the server through the container, so nothing needs installing:
+`claude mcp add llm-hops -- docker exec -i llm-hops /llm-hops mcp`. The `-i` matters: MCP talks over stdin.
+In a client's JSON configuration that is `"command": "docker", "args": ["exec", "-i", "llm-hops", "/llm-hops", "mcp"]`.
+The server inherits the container's `LLM_HOPS_TOKEN`, so a token needs no extra flag.
+
+**Ollama's model loads** (`-ollama-journal`) need `journalctl` and the host's journal, which the container
+has neither of: run that part with the binary on the host for now (#59).
 
 Build it yourself with `docker build -t llm-hops .`, which needs only the repository.
 

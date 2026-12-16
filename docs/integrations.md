@@ -31,6 +31,9 @@ export OTEL_EXPORTER_OTLP_HEADERS="authorization=Bearer TOKEN"   # only with a t
 export OTEL_SERVICE_NAME=my-agent
 ```
 
+From another container on the same Docker network, use the llm-hops container's name instead of
+`127.0.0.1`: `http://llm-hops:11602/v1/traces` ([deploy.md](deploy.md#docker), [compose.yaml](compose.yaml)).
+
 `service.name` becomes the service, span names the hops, and the GenAI semantic conventions map to the
 page's names (`gen_ai.request.model` to `model`, `gen_ai.usage.input_tokens` to `prompt_tokens`,
 `gen_ai.usage.output_tokens` to `completion_tokens`, `gen_ai.system` to `provider`). Prompt and completion
@@ -68,6 +71,7 @@ was that request slow?":
 claude mcp add llm-hops -- llm-hops mcp -to http://127.0.0.1:11602            # Claude Code
 # Cursor, Windsurf, Continue, Zed: the same command in their MCP settings (stdio server)
 claude mcp add llm-hops -- npx -y llm-hops mcp -to http://127.0.0.1:11602     # no install: the npm package
+claude mcp add llm-hops -- docker exec -i llm-hops /llm-hops mcp              # the server runs in Docker
 ```
 
 With a token: `-token TOKEN` or `LLM_HOPS_TOKEN` in the environment. Tools:

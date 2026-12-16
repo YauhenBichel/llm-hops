@@ -23,6 +23,9 @@ next to it. `POST /v1/traces` is OpenTelemetry's own path and follows that proto
 - A Docker image, `ghcr.io/yauhenbichel/llm-hops`, for linux/amd64 and linux/arm64: distroless, a non-root
   user, the data on the volume `/data`. Each release tag pushes it, and CI builds it and checks that it
   answers (#29).
+- `llm-hops health [-to URL] [-timeout 3s] [-q]`: exits 0 when the server answers. The Docker image's
+  `HEALTHCHECK` runs it, and `docs/compose.yaml` runs the image with Compose. docs/deploy.md covers MCP
+  through `docker exec -i` and OpenTelemetry from other containers (#58).
 - npm packages (`npx llm-hops`): one per platform plus a launcher, built by the release workflow and not
   published yet (#50, #54).
 - Issue templates: a bug, an adapter request, a report from a different system (#47).

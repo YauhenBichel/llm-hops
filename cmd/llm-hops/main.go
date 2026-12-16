@@ -95,6 +95,8 @@ func main() {
 		err = mcpCmd(os.Args[2:])
 	case "vacuum":
 		err = vacuum(os.Args[2:])
+	case "health":
+		err = health(os.Args[2:])
 	case "config":
 		fmt.Print(config.Example)
 	case "version", "-v", "--version":
@@ -121,6 +123,7 @@ func usage() {
   llm-hops bench  [-to http://127.0.0.1:11602] [-rate 10000] [-seconds 10]
   llm-hops mcp    [-to http://127.0.0.1:11602]             a Model Context Protocol server over stdio (Claude Code, Cursor, ...)
   llm-hops vacuum [-db hops.db]                            rebuild a file made by v0.2.4 or older so it shrinks after pruning; stop the server first
+  llm-hops health [-to http://127.0.0.1:11602] [-timeout 3s] [-q]   exit 0 when the server answers (the Docker HEALTHCHECK)
   llm-hops config                                          print an example configuration file
   llm-hops version
 

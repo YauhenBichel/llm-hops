@@ -1,0 +1,56 @@
+# llm-hops with Docker Compose: `docker compose -f docs/compose.yaml up -d`, then http://127.0.0.1:11602/
+#
+# - The data lives on the named volume llm-hops-data.
+# - The port is published on the host's loopback only. Other containers in this file reach it by name, at
+#   http://llm-hops:11602 (spans at /api/v1/spans, OpenTelemetry at /v1/traces).
+# - The token, if you set one, comes from llm-hops.env next to this file (mode 600, kept out of git):
+#   LLM_HOPS_TOKEN=... . Without the file the server runs without a token, which is fine on loopback.
+# - yllm-gateway's request log is followed read-only. The directory is mounted rather than the file, so a
+#   log that is rotated or replaced is still seen. Change the host path to where your gateway logs, or
+#   drop the volume and the -tail flag.
+# - The image's HEALTHCHECK runs `llm-hops health`, so a service can wait for it with
+#   `condition: service_healthy` (see my-agent below).
+#
+# An MCP client on the host reaches the server through the container:
+#   claude mcp add llm-hops -- docker exec -i llm-hops /llm-hops mcp
+
+name: llm-hops
+
+services:
+  llm-hops:
+    image: ghcr.io/yauhenbichel/llm-hops:latest
+    container_name: llm-hops
+    restart: unless-stopped
+    command:
+      - serve
+      - -listen
+      - 0.0.0.0:11602
+      - -db
+      - /data/hops.db
+      - -tail
+      - /logs/requests.jsonl
+    ports:
+      - "127.0.0.1:11602:11602"
+    env_file:
+      - path: llm-hops.env
+        required: false
+    volumes:
+      - llm-hops-data:/data
+      - ${HOME}/yllm-gateway/var:/logs:ro
+
+  # An example of a service that sends OpenTelemetry traces to llm-hops and starts once it answers.
+  # Delete it, or replace the image with your own.
+  my-agent:
+    image: my-agent:latest
+    profiles: [example]
+    environment:
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://llm-hops:11602/v1/traces
+      OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: http/json
+      OTEL_SERVICE_NAME: my-agent
+      # With a token: OTEL_EXPORTER_OTLP_HEADERS: "authorization=Bearer ${LLM_HOPS_TOKEN}"
+    depends_on:
+      llm-hops:
+        condition: service_healthy
+
+volumes:
+  llm-hops-data:
