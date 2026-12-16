@@ -29,7 +29,9 @@ the OpenAPI document (`internal/server/openapi.go`) too, or `TestEveryRouteIsDoc
 
 A tag `vX.Y.Z` on `main` starts `.github/workflows/release.yml`: GoReleaser (`.goreleaser.yaml`) builds
 linux, darwin and windows binaries for amd64 and arm64 and puts them, with `checksums.txt`, on the GitHub
-release; then a pull request in [homebrew-tap](https://github.com/YauhenBichel/homebrew-tap) moves the
-formula to the tag. Before the tag, rename `## [Unreleased]` in CHANGELOG.md to the version and date, start a
+release; the Docker image goes to `ghcr.io/yauhenbichel/llm-hops`; then a pull request in
+[homebrew-tap](https://github.com/YauhenBichel/homebrew-tap) moves the formula to the tag. Before the tag, rename `## [Unreleased]` in CHANGELOG.md to the version and date, start a
 new empty `[Unreleased]`, and update the links at the bottom. `make snapshot` builds the same files locally
 without publishing. The workflow needs the repository secret `HOMEBREW_TAP_TOKEN` and fails at its first step without it.
+The first push creates the ghcr package as private: make it public once in the package's settings, and
+link it to this repository if GitHub has not done so from the image's `org.opencontainers.image.source` label.

@@ -1,8 +1,12 @@
 name: release
 
-# A tag vX.Y.Z builds the binaries for linux and darwin (amd64, arm64), puts them with checksums on the
+# A tag vX.Y.Z builds the binaries for linux, darwin and windows (amd64, arm64), puts them with checksums on the
 # GitHub release, and opens a pull request in the Homebrew tap that moves the formula to the new tag.
 # Nothing here runs on a branch push or a pull request.
+#
+# Docker: the docker job builds the Dockerfile for linux/amd64 and linux/arm64 and pushes it to
+# ghcr.io/yauhenbichel/llm-hops as X.Y.Z, X.Y and latest (a prerelease such as v1.0.0-rc1 gets only its own
+# tag). It logs in with the workflow's own GITHUB_TOKEN; no other secret is needed.
 #
 # One-time setup by the owner: the repository secret HOMEBREW_TAP_TOKEN, a fine-grained personal access
 # token for YauhenBichel/homebrew-tap only, with Contents: read and write and Pull requests: read and write.
@@ -127,6 +131,38 @@ jobs:
               (cd "packages/$name" && npm publish --access public --tag "$tag")
             fi
           done
+
+  docker:
+    needs: release                 # only once the binaries are released
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write              # to push to ghcr.io
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/yauhenbichel/llm-hops
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          # latest=auto: `latest` moves with every tag that is not a prerelease.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
 
   homebrew:
     needs: release

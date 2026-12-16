@@ -47,6 +47,13 @@ binary, runs no install script and downloads nothing else):
 npx llm-hops serve -demo 300 -live          # or: npm install -g llm-hops
 ```
 
+With Docker (the image is published with every release from the next one on; linux/amd64 and linux/arm64,
+distroless, runs as a non-root user, the data on the volume `/data`; see [docs/deploy.md](docs/deploy.md#docker)):
+
+```bash
+docker run --rm -p 127.0.0.1:11602:11602 ghcr.io/yauhenbichel/llm-hops serve -listen 0.0.0.0:11602 -demo 300 -live
+```
+
 Open http://127.0.0.1:11602/. The demo is a small home LLM system: a router on a laptop, a gateway with one
 slot, a model server that swaps models and loses its cache, five clients. The data is synthetic.
 

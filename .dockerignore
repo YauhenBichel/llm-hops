@@ -1,0 +1,13 @@
+# Only what `go build` needs goes into the build context.
+.git
+.github
+dist
+npm
+sdk
+docs
+*.db
+*.db-*
+*.toml
+!hops.example.toml
+.env
+.env.*

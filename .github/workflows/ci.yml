@@ -38,6 +38,30 @@ jobs:
           version: "~> v2"
           args: check
 
+  docker:
+    # The image builds, runs as a non-root user and answers. Nothing is pushed from here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          build-args: VERSION=0.0.0-ci
+          tags: llm-hops:ci
+      - name: The image runs as non-root and answers
+        run: |
+          user=$(docker image inspect llm-hops:ci --format '{{.Config.User}}')
+          case "$user" in ""|0|0:*|root|root:*) echo "::error::the image runs as '$user'"; exit 1 ;; esac
+          test "$(docker run --rm llm-hops:ci version)" = "llm-hops 0.0.0-ci"
+          docker run -d --name hops -p 11602:11602 -v hops-data:/data llm-hops:ci
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:11602/api/v1/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:11602/api/v1/health
+          docker exec hops /llm-hops version
+          docker logs hops
+
   python-sdk:
     runs-on: ubuntu-latest
     defaults:

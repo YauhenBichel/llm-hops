@@ -89,6 +89,34 @@ systemctl --user start llm-hops
 `from_start` reads the whole log on the first run (the same line never makes two traces, so a restart is
 safe) and follows it from then on. Drop it if you want history to start now.
 
+## Docker
+
+The image `ghcr.io/yauhenbichel/llm-hops` holds the static binary on distroless, for linux/amd64 and
+linux/arm64, and runs as the non-root user 65532. Each release tag pushes `X.Y.Z`, `X.Y` and `latest`. By
+default it runs `serve -listen 0.0.0.0:11602 -db /data/hops.db`, so keep `/data` on a volume. A new named
+volume takes the image's ownership of `/data`; a host directory mounted there instead must be writable by
+65532 (`chown 65532:65532 dir`, or `--user` with your own uid):
+
+```bash
+docker run -d --name llm-hops --restart unless-stopped \
+  -p 127.0.0.1:11602:11602 -v llm-hops-data:/data \
+  ghcr.io/yauhenbichel/llm-hops:latest
+```
+
+`-p 127.0.0.1:11602:11602` keeps the port on the host's loopback, as the binary does by default. To reach
+it from other machines, publish the port more widely and set a token: `-e LLM_HOPS_TOKEN=...`, or
+`--env-file` with a file of mode 600. The server warns at startup when it listens beyond loopback without
+one. With a configuration file, put it on the volume and name it:
+`docker run ... ghcr.io/yauhenbichel/llm-hops serve -config /data/hops.toml` (the file's `listen` must then
+be `0.0.0.0:11602`, and `db` a path under `/data`).
+
+Commands other than `serve` work the same way, for example
+`docker exec llm-hops /llm-hops version`. A backup is `docker cp llm-hops:/data/hops.db .` with the
+container stopped, or `llm-hops export` against the running server. The image has no shell or `curl`, so a
+health check belongs to whatever watches the container from outside: `GET /api/v1/health` needs no token.
+
+Build it yourself with `docker build -t llm-hops .`, which needs only the repository.
+
 ## From another machine
 
 Run the server where the page is read, and the adapter where the log is:
@@ -106,4 +134,5 @@ llm-hops uses about 20 MB of it.
 
 ## Upgrading
 
-Replace the binary and restart the unit. The schema is created if missing and never migrated destructively.
+Replace the binary and restart the unit (with Docker: `docker pull`, then remove and run the container again
+on the same volume). The schema is created if missing and never migrated destructively.
