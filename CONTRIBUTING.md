@@ -27,9 +27,9 @@ the OpenAPI document (`internal/server/openapi.go`) too, or `TestEveryRouteIsDoc
 
 ## Releasing (maintainers)
 
-A tag `vX.Y.Z` on `main` starts `.github/workflows/release.yml`: GoReleaser (`.goreleaser.yaml`) builds linux
-and darwin binaries for amd64 and arm64 and puts them, with `checksums.txt`, on the GitHub release; then a
-pull request in [homebrew-tap](https://github.com/YauhenBichel/homebrew-tap) moves the formula to the tag.
-Before the tag, rename `## [Unreleased]` in CHANGELOG.md to the version and date, start a new empty
-`[Unreleased]`, and update the links at the bottom. `make snapshot` builds the same files locally without publishing. The workflow needs the repository secret
-`HOMEBREW_TAP_TOKEN` and fails at its first step without it.
+A tag `vX.Y.Z` on `main` starts `.github/workflows/release.yml`: GoReleaser (`.goreleaser.yaml`) builds
+linux, darwin and windows binaries for amd64 and arm64 and puts them, with `checksums.txt`, on the GitHub
+release; then a pull request in [homebrew-tap](https://github.com/YauhenBichel/homebrew-tap) moves the
+formula to the tag. Before the tag, rename `## [Unreleased]` in CHANGELOG.md to the version and date, start a
+new empty `[Unreleased]`, and update the links at the bottom. `make snapshot` builds the same files locally
+without publishing. The workflow needs the repository secret `HOMEBREW_TAP_TOKEN` and fails at its first step without it.
