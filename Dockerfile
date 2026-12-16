@@ -8,7 +8,7 @@
 #     -e LLM_HOPS_TOKEN=... ghcr.io/yauhenbichel/llm-hops
 #
 # It listens on 0.0.0.0 inside the container, so set LLM_HOPS_TOKEN whenever the port is reachable from
-# other machines. A configuration file can be mounted and named: `... llm-hops serve -config /data/hops.toml`.
+# other machines. docs/compose.yaml runs it with Docker Compose. A configuration file can be mounted and named: `... llm-hops serve -config /data/hops.toml`.
 
 FROM --platform=$BUILDPLATFORM golang:1.25 AS build
 ARG TARGETOS TARGETARCH
@@ -28,5 +28,9 @@ COPY --from=build --chown=65532:65532 /out/data /data
 USER 65532:65532
 VOLUME /data
 EXPOSE 11602
+# No shell or curl in distroless, so the binary checks itself. It asks 127.0.0.1:11602: a container started
+# with another -listen port needs its own --health-cmd.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/llm-hops", "health", "-q", "-timeout", "4s"]
 ENTRYPOINT ["/llm-hops"]
 CMD ["serve", "-listen", "0.0.0.0:11602", "-db", "/data/hops.db"]

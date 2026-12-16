@@ -48,7 +48,8 @@ npx llm-hops serve -demo 300 -live          # or: npm install -g llm-hops
 ```
 
 With Docker (the image is published with every release from the next one on; linux/amd64 and linux/arm64,
-distroless, runs as a non-root user, the data on the volume `/data`; see [docs/deploy.md](docs/deploy.md#docker)):
+distroless, runs as a non-root user, the data on the volume `/data`, a health check built in; see
+[docs/deploy.md](docs/deploy.md#docker) and the Compose example [docs/compose.yaml](docs/compose.yaml)):
 
 ```bash
 docker run --rm -p 127.0.0.1:11602:11602 ghcr.io/yauhenbichel/llm-hops serve -listen 0.0.0.0:11602 -demo 300 -live
