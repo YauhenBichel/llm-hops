@@ -20,10 +20,16 @@ make sdk-test         # ruff, mypy --strict, pytest for the Python SDK
 
 Keep prompts and completions out of everything: spans, tests, screenshots.
 
+A change someone using llm-hops would notice gets a line under `## [Unreleased]` in
+[CHANGELOG.md](CHANGELOG.md). The API under `/api/v1/` only grows: a new field or a new route is fine, but a
+rename, a removal or a new meaning goes to `/api/v2/` with `/api/v1/` kept answering. A new route goes into
+the OpenAPI document (`internal/server/openapi.go`) too, or `TestEveryRouteIsDocumented` fails.
+
 ## Releasing (maintainers)
 
 A tag `vX.Y.Z` on `main` starts `.github/workflows/release.yml`: GoReleaser (`.goreleaser.yaml`) builds linux
 and darwin binaries for amd64 and arm64 and puts them, with `checksums.txt`, on the GitHub release; then a
 pull request in [homebrew-tap](https://github.com/YauhenBichel/homebrew-tap) moves the formula to the tag.
-`make snapshot` builds the same files locally without publishing. The workflow needs the repository secret
+Before the tag, rename `## [Unreleased]` in CHANGELOG.md to the version and date, start a new empty
+`[Unreleased]`, and update the links at the bottom. `make snapshot` builds the same files locally without publishing. The workflow needs the repository secret
 `HOMEBREW_TAP_TOKEN` and fails at its first step without it.

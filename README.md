@@ -137,7 +137,7 @@ Three doors other tools already know, all in [docs/integrations.md](docs/integra
   Code, Cursor or any MCP client five read-only tools: stats, the slowest requests, a filtered list, one
   request as a text waterfall, the flow.
 
-The HTTP API is described at `/api/openapi.json`.
+The HTTP API is described at `/api/v1/openapi.json` (also at `/api/openapi.json`, its earlier address).
 
 ### MCP tools
 
@@ -198,9 +198,15 @@ Tested with Claude Code. The Grok Build block follows xAI's documentation and ha
 | `GET /api/v1/stats?since&until&bucket_ms` | counts, p50/p95/max, per-hop and per-model rows, requests per bucket, model switches |
 | `GET /api/v1/flow?since&until` | the services and the aggregated hops between them |
 | `GET /api/v1/facets?since&until` | the values the filters can take |
+| `GET /api/v1/loads?since&until` | model loads in the window and the last one before it: the model timeline |
 | `GET /api/v1/stream` | server-sent events: one per trace touched |
-| `GET /api/v1/health` | ok, time, database path, uptime |
+| `GET /api/v1/health` | ok, time, database path, uptime; never needs the token |
+| `GET /api/v1/openapi.json` | the OpenAPI 3.1 document; never needs the token. `/api/openapi.json` is an alias |
 | `GET /metrics` | Prometheus text: the last five minutes, per hop and per model |
+
+The API under `/api/v1/` is stable: fields may be added, but nothing is renamed or removed and no meaning
+changes. A change that would break a client goes to `/api/v2/`, and `/api/v1/` keeps answering next to it.
+`POST /v1/traces` is OpenTelemetry's own path. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Times are milliseconds since the epoch. Spans older than `keep_days` (14) are rolled up into daily statistics
 per model and dropped, at the start and every ten minutes; the stats view shows rolled-up days too, marked approximate.

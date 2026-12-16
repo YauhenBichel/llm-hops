@@ -1,6 +1,6 @@
 # Integrations: sending to llm-hops, reading from it
 
-Everything goes through one HTTP API on the server (`/api/openapi.json` describes it) and three doors that
+Everything goes through one HTTP API on the server (`/api/v1/openapi.json` describes it) and three doors that
 other tools already know: OpenTelemetry in, Prometheus out, MCP for assistants.
 
 ## Sending spans
@@ -45,7 +45,7 @@ another machine.
 
 **The API.** `GET /api/v1/stats`, `/api/v1/traces`, `/api/v1/traces/{id}`, `/api/v1/flow`, `/api/v1/facets`;
 the live stream at `/api/v1/stream` (server-sent events, one per trace touched). All windows are
-milliseconds since the epoch. The OpenAPI document at `/api/openapi.json` feeds any client generator.
+milliseconds since the epoch. The OpenAPI document at `/api/v1/openapi.json` (or its alias `/api/openapi.json`) feeds any client generator.
 
 **Prometheus and Grafana.** Scrape `/metrics`:
 
