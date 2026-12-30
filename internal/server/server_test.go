@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/YauhenBichel/llm-hops/internal/exporter"
 	"github.com/YauhenBichel/llm-hops/internal/store"
 )
 
@@ -379,6 +380,22 @@ func TestAnAbandonedRequestStopsItsQuery(t *testing.T) {
 		// for a caller that has gone (before: the query ran to its end and answered 200)
 		if w.Body.Len() != 0 {
 			t.Fatalf("%s answered a request that was gone: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestTheExportersStateIsInTheMetricsOnlyWhileItRuns(t *testing.T) {
+	s, ts := newServer(t)
+	if _, body := getText(t, ts, "/metrics"); strings.Contains(body, "llm_hops_otlp") {
+		t.Fatal("metrics of an exporter that does not run")
+	}
+	s.Export = func(context.Context) (exporter.Stats, error) {
+		return exporter.Stats{Sent: 2_000_000, Rejected: 1, Lost: 2, Failures: 3, Queued: 4, Lag: 1500 * time.Millisecond}, nil
+	}
+	_, body := getText(t, ts, "/metrics")
+	for _, want := range []string{"sent_total 2000000", "rejected_total 1", "lost_total 2", "failures_total 3", "queue 4", "lag_seconds 1.5"} {
+		if !strings.Contains(body, "\nllm_hops_otlp_"+want+"\n") {
+			t.Errorf("no %q in %s", want, body)
 		}
 	}
 }

@@ -6,6 +6,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/YauhenBichel/llm-hops/internal/exporter"
 	"github.com/YauhenBichel/llm-hops/internal/model"
 	"github.com/YauhenBichel/llm-hops/internal/otlp"
 	"github.com/YauhenBichel/llm-hops/internal/store"
@@ -81,10 +83,12 @@ func (b *Broadcast) Publish(event any) {
 
 // Server serves the API and the page.
 type Server struct {
-	Store   *store.Store
-	Bus     *Broadcast
-	Title   string
-	Token   string // when set, every call but the health check needs it (auth.go)
+	Store *store.Store
+	Bus   *Broadcast
+	Title string
+	Token string // when set, every call but the health check needs it (auth.go)
+	// Export, when spans are sent on to a collector, reads the state of the exporter for /metrics.
+	Export  func(context.Context) (exporter.Stats, error)
 	started time.Time
 	mux     *http.ServeMux
 

@@ -18,4 +18,8 @@ The page makes no external requests: no fonts, no scripts, no analytics. Everyth
 server it is served by. The server listens on loopback unless told otherwise, and has no accounts: put it
 behind an SSH tunnel or an authenticating proxy before exposing it.
 
+With `otlp_to` set, or with `llm-hops export -otlp-to`, spans leave for the target you name, attributes and
+all. The names known to carry prompt or completion text are left out, but any other attribute goes as it is, so
+the rule above matters more. It is off by default.
+
 Traces are dropped after `-keep-days` (14 by default). Delete the SQLite file to forget everything.

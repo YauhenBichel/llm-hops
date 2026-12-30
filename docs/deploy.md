@@ -67,6 +67,8 @@ approximate: a percentile over rolled-up days is a request-weighted mean of the 
 | Setting | Default | What it does |
 |---|---|---|
 | `max_spans_per_trace` (`-max-spans-per-trace`) | 5000 | spans one trace may hold. Further spans of that trace are dropped: the sender's answer carries `dropped` and a `note`, and `llm_hops_spans_dropped_total` counts them. A span sent again still replaces its earlier self. `0` removes the cap; `/stats` and `/flow` then take about 0.3 s for a trace of 20 000 spans |
+| `otlp_to` (`-otlp-to`) | empty (off) | send every span on to this OpenTelemetry Collector, see [integrations.md](integrations.md#sending-spans-on-to-opentelemetry). Keys go in the environment variable `OTEL_EXPORTER_OTLP_HEADERS` |
+| `otlp_settle` (`-otlp-settle`) | `30s` | with `otlp_to`: how long a trace must be quiet before it is sent |
 | `max_db_mb` (`-max-db-mb`) | 0 (off) | when the data is larger, whole days are rolled up and dropped, oldest first, before `keep_days` would. The current day is never touched; a warning is logged when it alone is larger |
 
 Fixed limits: an id (`trace_id`, `span_id`, `parent_id`) is at most 64 bytes without control characters, and a

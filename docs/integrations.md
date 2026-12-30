@@ -62,6 +62,8 @@ scrape_configs:
 Series: `llm_hops_requests_5m`, `llm_hops_errors_5m`, `llm_hops_model_switches_5m`,
 `llm_hops_request_ms{quantile}`, `llm_hops_hop_ms{hop,quantile}`, `llm_hops_model_requests_5m{model}`,
 `llm_hops_model_request_ms{model,quantile}`, `llm_hops_spans_received_total`, `llm_hops_spans_rejected_total`.
+With `otlp_to` set also `llm_hops_otlp_sent_total`, `llm_hops_otlp_rejected_total`, `llm_hops_otlp_lost_total`,
+`llm_hops_otlp_failures_total`, `llm_hops_otlp_queue`, `llm_hops_otlp_lag_seconds`.
 
 **MCP: ask an assistant.** `llm-hops mcp` is a Model Context Protocol server over stdio that answers from a
 running llm-hops server, so Claude Code, Cursor or any MCP client can ask "how is the system doing?" or "why
@@ -90,3 +92,29 @@ The tools return text, never prompts (the store has none), and they never write.
 
 Alerts by webhook are roadmap M4; until then Prometheus alert rules on `/metrics` do the job. `llm-hops
 export` writes every span as JSON lines for any other tool.
+
+## Sending spans on to OpenTelemetry
+
+```bash
+export OTEL_EXPORTER_OTLP_HEADERS="authorization=Bearer%20KEY"   # only if the target wants one
+llm-hops serve -otlp-to http://127.0.0.1:4318      # from now on, as spans arrive
+llm-hops export -otlp-to http://127.0.0.1:4318     # what was stored before that
+```
+
+The target is any OTLP/HTTP receiver that takes JSON, such as an OpenTelemetry Collector.
+
+- **When.** A trace is sent once nothing was added to it for `otlp_settle` (30 s), or after ten times that if
+  it never goes quiet, so late hops usually travel with the rest.
+- **What.** `model`, the token counts and `provider` go out under their `gen_ai.*` names. Attributes
+  OpenTelemetry has no name for get the prefix `llm_hops.`, as in `llm_hops.queue_ms`. The attribute names
+  that carry prompt or completion text are left out.
+- **Ids.** OpenTelemetry wants 32 and 16 hex digits. Any other id is hashed, always to the same value, and the
+  original is kept as `llm_hops.original_trace_id` and `llm_hops.original_span_id`.
+- **When the target is down.** Spans wait in the database and are retried, at most a minute apart unless the target asks for longer. Spans
+  that `keep_days` or `max_db_mb` removes before they were sent are lost, and `llm_hops_otlp_lost_total`
+  counts them.
+- **Twice.** A span can be sent more than once, after a lost answer or when it was updated, always with the
+  same ids. Whether that shows as one span is up to the backend behind the target.
+- **Refused spans.** When the target refuses a batch (400, 413, 422), the batch is split until the bad span is
+  alone. That span is given up only if the target took others from the same batch.
+- Nothing is queued while `otlp_to` is empty: use `export` for that time.

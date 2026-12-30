@@ -61,6 +61,8 @@ picture within ten minutes, with no code change.
    (`model`, `prompt_tokens`, `ttft_ms`, `cache: hit|lost`, `load`, `prefill`, `generate`), aligned with
    OpenTelemetry's GenAI conventions where they exist. Done when the OTLP receiver maps `gen_ai.*`
    attributes to them.
+5. **OpenTelemetry out**: `otlp_to` sends spans on to a collector, with the same attribute mapping backwards.
+   Done when a trace sent out and received again has the same ids, model and token counts.
 
 ## M4. The page (November, weeks 2 to 3)
 

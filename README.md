@@ -136,11 +136,13 @@ names the page draws with meaning: `decide`, `check`, `queue`, `load`, `prefill`
 
 ## Integrations
 
-Three doors other tools already know, all in [docs/integrations.md](docs/integrations.md):
+Four doors other tools already know, all in [docs/integrations.md](docs/integrations.md):
 
 - **OpenTelemetry in**: point any OTel SDK's OTLP HTTP exporter (JSON encoding) at `/v1/traces`; GenAI
   attributes map to the page's names, prompt text is dropped on arrival.
 - **Prometheus out**: `/metrics`, the last five minutes per hop and per model.
+- **OpenTelemetry out**: `llm-hops serve -otlp-to http://127.0.0.1:4318` sends every span on to a collector
+  (OTLP/JSON over HTTP), and catches up after the collector was down. Off by default.
 - **MCP for assistants**: `claude mcp add llm-hops -- llm-hops mcp -to http://127.0.0.1:11602` gives Claude
   Code, Cursor or any MCP client five read-only tools: stats, the slowest requests, a filtered list, one
   request as a text waterfall, the flow.
@@ -254,8 +256,9 @@ fresh server on the same machine:
 
 ### Does it send my data anywhere?
 
-No. The page makes no external requests and the server listens on loopback by default. Prompt and completion
-text are not stored; see [docs/privacy.md](docs/privacy.md) for the rule senders must follow.
+No, unless you name a target yourself: `otlp_to` sends spans on to the OpenTelemetry Collector you set, and it is
+off by default. The page makes no external requests and the server listens on loopback by default. Prompt and
+completion text are not stored; see [docs/privacy.md](docs/privacy.md) for the rule senders must follow.
 
 ### How is it different from Langfuse, Jaeger or OpenTelemetry?
 

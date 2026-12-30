@@ -3,10 +3,11 @@
 
 // llm-hops: see every hop of a request through your local LLM system.
 //
-//	llm-hops serve  [-config hops.toml] [-db hops.db] [-listen 127.0.0.1:11602] [-tail FILE] [-from-start] [-demo N] [-live] [-keep-days 14]
+//	llm-hops serve  [-config hops.toml] [-db hops.db] [-listen 127.0.0.1:11602] [-tail FILE] [-from-start] [-demo N] [-live] [-keep-days 14] [-otlp-to URL]
 //	llm-hops tail   FILE [-to http://127.0.0.1:11602] [-from-start]     follow a yllm-gateway request log
 //	llm-hops import FILE [-to URL]                                       a request log, or an export, once
 //	llm-hops export [-db hops.db] [-since MS] [-until MS] > spans.jsonl  every span, oldest first
+//	llm-hops export -otlp-to URL [-db hops.db] [-since MS] [-until MS]   the same spans, to an OpenTelemetry Collector
 //	llm-hops demo   [-to URL] [-n 300] [-live]                           synthetic traffic
 //	llm-hops bench  [-to URL] [-rate 10000] [-seconds 10]                a load test
 //	llm-hops vacuum [-db hops.db]                                        rebuild an older file so it shrinks after pruning (server stopped)
@@ -37,6 +38,7 @@ import (
 	"github.com/YauhenBichel/llm-hops/internal/adapters/yllmgateway"
 	"github.com/YauhenBichel/llm-hops/internal/config"
 	"github.com/YauhenBichel/llm-hops/internal/demo"
+	"github.com/YauhenBichel/llm-hops/internal/exporter"
 	"github.com/YauhenBichel/llm-hops/internal/mcp"
 	"github.com/YauhenBichel/llm-hops/internal/model"
 	"github.com/YauhenBichel/llm-hops/internal/server"
@@ -115,10 +117,11 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, `llm-hops: see every hop of a request through your local LLM system.
 
-  llm-hops serve  [-config hops.toml] [-db hops.db] [-listen 127.0.0.1:11602] [-tail FILE]... [-from-start] [-ollama-journal] [-demo N] [-live] [-keep-days 14]
+  llm-hops serve  [-config hops.toml] [-db hops.db] [-listen 127.0.0.1:11602] [-tail FILE]... [-from-start] [-ollama-journal] [-demo N] [-live] [-keep-days 14] [-otlp-to URL [-otlp-settle 30s]]
   llm-hops tail   FILE [-to http://127.0.0.1:11602] [-from-start]
   llm-hops import FILE [-to http://127.0.0.1:11602]        a yllm-gateway request log, or an llm-hops export
   llm-hops export [-db hops.db] [-since MS] [-until MS]    every span as JSON lines, oldest first
+  llm-hops export -otlp-to URL [-db hops.db] [-since MS] [-until MS]   the same spans, to an OpenTelemetry Collector
   llm-hops demo   [-to http://127.0.0.1:11602] [-n 300] [-live]
   llm-hops bench  [-to http://127.0.0.1:11602] [-rate 10000] [-seconds 10]
   llm-hops mcp    [-to http://127.0.0.1:11602]             a Model Context Protocol server over stdio (Claude Code, Cursor, ...)
@@ -145,6 +148,8 @@ func loadConfig(fs *flag.FlagSet, args []string) (config.Config, error) {
 	ollamaJournal := fs.Bool("ollama-journal", false, "follow journalctl -u ollama: every model load becomes a trace")
 	maxSpans := fs.Int("max-spans-per-trace", 0, "spans one trace may hold; more are dropped and counted (0: no cap; default 5000)")
 	maxDBMB := fs.Int64("max-db-mb", 0, "roll up and drop the oldest days when the data is larger than this (0: no limit)")
+	otlpTo := fs.String("otlp-to", "", "send every span on to this OpenTelemetry Collector (OTLP/JSON over HTTP; keys in OTEL_EXPORTER_OTLP_HEADERS)")
+	otlpSettle := fs.Duration("otlp-settle", 0, "with -otlp-to: send a trace once nothing was added to it for this long (default 30s)")
 	if err := fs.Parse(args); err != nil {
 		return config.Config{}, err
 	}
@@ -176,6 +181,10 @@ func loadConfig(fs *flag.FlagSet, args []string) (config.Config, error) {
 			cfg.MaxSpansPerTrace = *maxSpans
 		case "max-db-mb":
 			cfg.MaxDBMB = *maxDBMB
+		case "otlp-to":
+			cfg.OTLPTo = *otlpTo
+		case "otlp-settle":
+			cfg.OTLPSettle = *otlpSettle
 		}
 	})
 	if cfg.KeepDays <= 0 {
@@ -183,6 +192,9 @@ func loadConfig(fs *flag.FlagSet, args []string) (config.Config, error) {
 	}
 	if cfg.MaxSpansPerTrace < 0 || cfg.MaxDBMB < 0 {
 		return cfg, errors.New("max-spans-per-trace and max-db-mb must not be negative")
+	}
+	if cfg.OTLPSettle < 0 {
+		return cfg, errors.New("otlp-settle must not be negative")
 	}
 	return cfg, nil
 }
@@ -193,12 +205,19 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	var target *exporter.Client
+	if cfg.OTLPTo != "" {
+		if target, err = exporter.NewClient(cfg.OTLPTo, os.Getenv("OTEL_EXPORTER_OTLP_HEADERS")); err != nil {
+			return err
+		}
+	}
 	st, err := store.Open(cfg.DB)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 	st.MaxSpansPerTrace = cfg.MaxSpansPerTrace
+	st.QueueExport = target != nil
 	if !st.Shrinks() {
 		log.Printf("%s was made by v0.2.4 or older: pruning frees room inside the file but the file does not get smaller. "+
 			"To change that once, stop the server and run: llm-hops vacuum -db %s", cfg.DB, cfg.DB)
@@ -293,6 +312,25 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	if target != nil {
+		if sameAddress(target.Host(), ln.Addr()) {
+			ln.Close()
+			return errors.New("otlp-to is this server's own address: every span would come back and be sent again")
+		}
+		out := exporter.New(st, target, cfg.OTLPSettle)
+		srv.Export = out.Stats
+		exportCtx, stopExport := context.WithCancel(context.Background())
+		exported := make(chan struct{})
+		go func() {
+			defer close(exported)
+			out.Run(exportCtx)
+		}()
+		defer func() { // before the store closes: a batch just accepted is still taken off the queue
+			stopExport()
+			<-exported
+		}()
+		log.Printf("sending spans on to %s", target.Host())
+	}
 	go func() {
 		for { // once at the start (a server restarted daily would never prune otherwise), then every ten minutes
 			maintain(st, cfg)
@@ -317,6 +355,21 @@ func serve(args []string) error {
 			"Set token in the configuration or LLM_HOPS_TOKEN, or listen on 127.0.0.1", ln.Addr())
 	}
 	return serveUntil(ctx, h, ln, stop, shutdownGrace)
+}
+
+// sameAddress says whether host ("name:port") plainly is the address this server listens on. It catches the
+// usual slip, a local target with the wrong port, not every way to reach this machine.
+func sameAddress(host string, a net.Addr) bool {
+	name, port, err := net.SplitHostPort(host)
+	own, ok := a.(*net.TCPAddr)
+	if err != nil || !ok || port != strconv.Itoa(own.Port) {
+		return false
+	}
+	if name == "localhost" {
+		name = "127.0.0.1"
+	}
+	ip := net.ParseIP(name)
+	return ip != nil && (ip.Equal(own.IP) || (own.IP.IsUnspecified() && ip.IsLoopback()) || (own.IP.IsLoopback() && ip.IsUnspecified()))
 }
 
 // loopback says whether the address can only be reached from this machine.
@@ -486,6 +539,7 @@ func export(args []string) error {
 	db := fs.String("db", "hops.db", "the SQLite file")
 	since := fs.Int64("since", 0, "milliseconds since the epoch")
 	until := fs.Int64("until", 1<<62, "milliseconds since the epoch")
+	otlpTo := fs.String("otlp-to", "", "send the spans to this OpenTelemetry Collector instead of printing them")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -494,6 +548,9 @@ func export(args []string) error {
 		return err
 	}
 	defer st.Close()
+	if *otlpTo != "" {
+		return backfill(st, *otlpTo, *since, *until)
+	}
 	w := bufio.NewWriterSize(os.Stdout, 1<<20)
 	defer w.Flush()
 	enc := json.NewEncoder(w)
@@ -506,6 +563,25 @@ func export(args []string) error {
 		return err
 	}
 	log.Printf("exported %d spans", n)
+	return nil
+}
+
+// backfill sends the stored spans of a window to a collector, which keeps one copy of a span sent twice.
+func backfill(st *store.Store, target string, since, until int64) error {
+	c, err := exporter.NewClient(target, os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"))
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	b := exporter.Backfill{Client: c}
+	err = st.ExportSpans(ctx, since, until, func(sp model.Span) error { return b.Add(ctx, sp) })
+	if err == nil {
+		err = b.Flush(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	log.Printf("sent %d spans to %s, which rejected %d more", b.Sent, c.Host(), b.Rejected)
 	return nil
 }
 

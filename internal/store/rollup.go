@@ -116,13 +116,21 @@ func (s *Store) rollupBefore(dayCut int64) (int64, error) {
 			return 0, err
 		}
 	}
+	lost, err := dequeuePruned(tx, dayCut)
+	if err != nil {
+		return 0, err
+	}
 	if _, err := tx.Exec("DELETE FROM spans WHERE trace_id IN (SELECT trace_id FROM traces WHERE start_ms < ?)", dayCut); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec("DELETE FROM traces WHERE start_ms < ?", dayCut); err != nil {
 		return 0, err
 	}
-	return n, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	s.exportLost.Add(lost)
+	return n, nil
 }
 
 // Daily lists the rolled-up rows whose day falls in the window.

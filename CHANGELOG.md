@@ -12,6 +12,9 @@ next to it. `POST /v1/traces` is OpenTelemetry's own path and follows that proto
 
 ### Added
 
+- OpenTelemetry out: `llm-hops serve -otlp-to URL` (`otlp_to`, `otlp_settle`) sends every span on to a collector
+  as OTLP/JSON over HTTP, from a queue in the database that survives a restart and a collector that is down.
+  `llm-hops export -otlp-to URL` sends what was stored earlier. `/metrics` has `llm_hops_otlp_*` while it is on.
 - `GET /api/v1/openapi.json`. `/api/openapi.json` stays as an alias, and neither needs the token.
 - `GET /api/v1/loads` is in the OpenAPI document and the README. A test keeps the document in step with the
   routes the server answers.

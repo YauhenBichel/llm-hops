@@ -66,6 +66,20 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf("llm_hops_model_request_ms{model=%q,quantile=\"0.95\"} %d", m.Model, m.P95MS))
 	}
 	line("llm_hops_model_requests_5m", "Requests per served model in the last five minutes (with errors and p95 as neighbours).", "gauge", rows...)
+	if s.Export != nil {
+		e, err := s.Export(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		one := func(name, help, typ string, v any) { line(name, help, typ, fmt.Sprintf("%s %v", name, v)) }
+		one("llm_hops_otlp_sent_total", "Spans the OTLP target accepted since the process started.", "counter", e.Sent)
+		one("llm_hops_otlp_rejected_total", "Spans the OTLP target refused for good since the process started.", "counter", e.Rejected)
+		one("llm_hops_otlp_lost_total", "Spans pruned before they could be exported, since the process started.", "counter", e.Lost)
+		one("llm_hops_otlp_failures_total", "Failed export attempts since the process started; they are retried.", "counter", e.Failures)
+		one("llm_hops_otlp_queue", "Spans waiting to be exported.", "gauge", e.Queued)
+		one("llm_hops_otlp_lag_seconds", "Age of the oldest span waiting to be exported (0: none waits).", "gauge", e.Lag.Seconds())
+	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(b.String()))
 }

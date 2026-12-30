@@ -116,14 +116,14 @@ func Decode(body []byte) ([]model.Span, int, error) {
 				}
 				attrs := model.Attrs{}
 				for _, kv := range s.Attributes {
-					if isDropped(kv.Key) {
+					if isDropped(strings.TrimPrefix(kv.Key, ownPrefix)) {
 						continue
 					}
 					v := value(kv.Value)
 					if v == nil {
 						continue
 					}
-					key := kv.Key
+					key := strings.TrimPrefix(kv.Key, ownPrefix)
 					if mapped, ok := genAI[key]; ok {
 						key = mapped
 					}
