@@ -62,11 +62,16 @@ type Store struct {
 	// MaxSpansPerTrace caps a trace: once it holds this many spans, new ones are dropped and counted
 	// (a repeat of a stored span still replaces it). Zero means no cap.
 	MaxSpansPerTrace int
+	// QueueExport also queues every stored span for an exporter (see QueuedSpans). Set it before the first
+	// Add; while it is off nothing is queued, so the queue cannot grow with nobody to empty it.
+	QueueExport bool
 
 	db      *sql.DB // the writer, one connection
 	rdb     *sql.DB // the readers; the same handle as db for an in-memory database
 	mu      sync.Mutex
 	dropped atomic.Int64
+
+	exportLost atomic.Int64
 }
 
 // Open creates the file and the schema when needed, and brings an older file up to date: the only change
@@ -115,7 +120,7 @@ func Open(path string) (*Store, error) {
 			}
 		}
 	}
-	if _, err := db.Exec(schema + rollupSchema); err != nil {
+	if _, err := db.Exec(schema + rollupSchema + queueSchema); err != nil {
 		db.Close()
 		if !fresh {
 			return nil, damaged(path, err.Error())
@@ -229,6 +234,14 @@ func (s *Store) add(spans []model.Span, replace bool) (AddResult, error) {
 		return res, err
 	}
 	defer stmt.Close()
+	var queue *sql.Stmt
+	if s.QueueExport {
+		if queue, err = tx.Prepare(enqueue); err != nil {
+			return res, err
+		}
+		defer queue.Close()
+	}
+	now := model.NowMS()
 	written, full := map[string]bool{}, map[string]bool{}
 	for _, sp := range spans {
 		if left, capped := room[sp.TraceID]; capped {
@@ -250,8 +263,20 @@ func (s *Store) add(spans []model.Span, replace bool) (AddResult, error) {
 		if sp.ParentID != "" {
 			parent = sp.ParentID
 		}
-		if _, err := stmt.Exec(sp.TraceID, sp.SpanID, parent, sp.Service, sp.Name, sp.StartMS, sp.EndMS, sp.Status, string(attrs)); err != nil {
+		done, err := stmt.Exec(sp.TraceID, sp.SpanID, parent, sp.Service, sp.Name, sp.StartMS, sp.EndMS, sp.Status, string(attrs))
+		if err != nil {
 			return res, err
+		}
+		if queue != nil {
+			stored, err := done.RowsAffected() // 0: AddIfAbsent left an existing span alone
+			if err != nil {
+				return res, err
+			}
+			if stored > 0 {
+				if _, err := queue.Exec(sp.TraceID, sp.SpanID, now); err != nil {
+					return res, err
+				}
+			}
 		}
 		written[sp.TraceID] = true
 	}
@@ -362,15 +387,30 @@ func (s *Store) Prune(keepMS, nowMS int64) (int64, error) {
 	cutoff := nowMS - keepMS
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
 	var n int64
-	if err := s.db.QueryRow("SELECT count(*) FROM traces WHERE start_ms < ?", cutoff).Scan(&n); err != nil {
+	if err := tx.QueryRow("SELECT count(*) FROM traces WHERE start_ms < ?", cutoff).Scan(&n); err != nil {
 		return 0, err
 	}
-	if _, err := s.db.Exec("DELETE FROM spans WHERE trace_id IN (SELECT trace_id FROM traces WHERE start_ms < ?)", cutoff); err != nil {
+	lost, err := dequeuePruned(tx, cutoff)
+	if err != nil {
 		return 0, err
 	}
-	_, err := s.db.Exec("DELETE FROM traces WHERE start_ms < ?", cutoff)
-	return n, err
+	if _, err := tx.Exec("DELETE FROM spans WHERE trace_id IN (SELECT trace_id FROM traces WHERE start_ms < ?)", cutoff); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec("DELETE FROM traces WHERE start_ms < ?", cutoff); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	s.exportLost.Add(lost)
+	return n, nil
 }
 
 // Filter narrows the trace list.

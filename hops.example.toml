@@ -8,4 +8,7 @@ tail = []                 # yllm-gateway request logs to follow, e.g. ["/home/me
 from_start = false        # read the whole log first, then follow
 # token = "..."           # when set, POST /api/v1/spans, the API and the page need it
                           # (Authorization: Bearer, or open the page once as /#token=...); LLM_HOPS_TOKEN overrides
+# otlp_to = "http://127.0.0.1:4318"   # send every span on to an OpenTelemetry Collector (OTLP/JSON over HTTP)
+                          # keys go in OTEL_EXPORTER_OTLP_HEADERS, e.g. authorization=Bearer%20...
+otlp_settle = "30s"       # with otlp_to: send a trace once nothing was added to it for this long
 title = "llm-hops"

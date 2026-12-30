@@ -8,6 +8,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -30,11 +31,15 @@ type Config struct {
 	MaxSpansPerTrace int `toml:"max_spans_per_trace"`
 	// MaxDBMB rolls up and drops the oldest whole days when the stored data is larger. 0 means no limit.
 	MaxDBMB int64 `toml:"max_db_mb"`
+	// OTLPTo is an OpenTelemetry Collector (or any OTLP/JSON receiver) every span is sent on to. Empty: none.
+	OTLPTo string `toml:"otlp_to"`
+	// OTLPSettle is how long a trace must be quiet before it is sent, so late hops travel with it.
+	OTLPSettle time.Duration `toml:"otlp_settle"`
 }
 
 // Default is what runs with no file and no flags.
 func Default() Config {
-	return Config{Listen: "127.0.0.1:11602", DB: "hops.db", KeepDays: 14, Title: "llm-hops", OllamaURL: "http://127.0.0.1:11434", MaxSpansPerTrace: 5000}
+	return Config{Listen: "127.0.0.1:11602", DB: "hops.db", KeepDays: 14, Title: "llm-hops", OllamaURL: "http://127.0.0.1:11434", MaxSpansPerTrace: 5000, OTLPSettle: 30 * time.Second}
 }
 
 // Load reads path over the defaults; a missing path with `must` false is not an error.
@@ -63,6 +68,9 @@ func Load(path string, must bool) (Config, error) {
 	if c.MaxSpansPerTrace < 0 || c.MaxDBMB < 0 {
 		return c, fmt.Errorf("%s: max_spans_per_trace and max_db_mb must not be negative", path)
 	}
+	if c.OTLPSettle < 0 {
+		return c, fmt.Errorf("%s: otlp_settle must not be negative", path)
+	}
 	return applyEnv(c), nil
 }
 
@@ -87,5 +95,8 @@ ollama_url = "http://127.0.0.1:11434"   # to name the loaded models
 ollama_since = ""         # e.g. "7 days ago": read the journal's history first, then follow
 # token = "..."           # when set, POST /api/v1/spans, the API and the page need it
                           # (Authorization: Bearer, or open the page once as /#token=...); LLM_HOPS_TOKEN overrides
+# otlp_to = "http://127.0.0.1:4318"   # send every span on to an OpenTelemetry Collector (OTLP/JSON over HTTP)
+                          # keys go in OTEL_EXPORTER_OTLP_HEADERS, e.g. authorization=Bearer%20...
+otlp_settle = "30s"       # with otlp_to: send a trace once nothing was added to it for this long
 title = "llm-hops"
 `

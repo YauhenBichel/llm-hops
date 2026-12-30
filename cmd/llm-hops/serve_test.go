@@ -249,3 +249,16 @@ func TestTheVersionFallsBackToTheModuleVersion(t *testing.T) {
 		t.Fatal("no version at all")
 	}
 }
+
+func TestServeRefusesToExportToItself(t *testing.T) {
+	addr := freeAddr(t)
+	err := serve([]string{"-db", filepath.Join(t.TempDir(), "hops.db"), "-listen", addr, "-otlp-to", "http://" + addr})
+	if err == nil || !strings.Contains(err.Error(), "own address") {
+		t.Fatalf("%v", err)
+	}
+	for host, want := range map[string]bool{"localhost:11602": true, "127.0.0.1:11602": true, "127.0.0.1:4318": false, "collector:11602": false, "localhost": false} {
+		if got := sameAddress(host, &net.TCPAddr{IP: net.IPv4zero, Port: 11602}); got != want {
+			t.Errorf("%s: %v", host, got)
+		}
+	}
+}

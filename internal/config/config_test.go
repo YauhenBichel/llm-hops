@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestTheExampleFileLoads(t *testing.T) {
@@ -64,5 +65,21 @@ func TestTheLimitsHaveDefaultsAndAreChecked(t *testing.T) {
 	os.WriteFile(p, []byte("max_spans_per_trace = -1\n"), 0o600)
 	if _, err = Load(p, true); err == nil {
 		t.Fatal("a negative cap loaded")
+	}
+}
+
+func TestTheOTLPTargetAndItsSettleTime(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "hops.toml")
+	os.WriteFile(p, []byte("otlp_to = \"http://127.0.0.1:4318\"\notlp_settle = \"45s\"\n"), 0o600)
+	c, err := Load(p, true)
+	if err != nil || c.OTLPTo != "http://127.0.0.1:4318" || c.OTLPSettle != 45*time.Second {
+		t.Fatalf("%+v %v", c, err)
+	}
+	os.WriteFile(p, []byte("otlp_settle = \"-1s\"\n"), 0o600)
+	if _, err := Load(p, true); err == nil {
+		t.Fatal("a negative settle time must fail")
+	}
+	if c := Default(); c.OTLPTo != "" || c.OTLPSettle != 30*time.Second {
+		t.Fatalf("%+v", c)
 	}
 }
